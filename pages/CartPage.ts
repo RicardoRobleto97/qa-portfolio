@@ -15,10 +15,6 @@ export class CartPage {
     this.cartTotal = page.getByTestId('cart-total');
   }
 
-  async goto() {
-    await this.page.goto('/checkout');
-  }
-
   /**
    * The row for one product, matched by its exact name,
    * so "Pliers" does not also match "Combination Pliers".

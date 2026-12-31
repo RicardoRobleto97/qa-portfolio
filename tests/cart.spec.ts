@@ -52,19 +52,26 @@ test.describe('Cart', () => {
     await expect(line.unitPrice).toHaveText(formatUsd(chosen.unitPriceCents));
   });
 
-  test('CART-03 changing a quantity updates its line total and the cart total', { tag: '@P1' }, async ({ page }) => {
+  test('CART-03 changing a quantity updates its line total and the cart total', { tag: '@P1' }, async () => {
     await home.openInStockProduct(0);
     const first = await product.readProduct();
     await product.addToCart();
 
+    // The plan needs two products with different prices, otherwise a mixed-up line total
+    // would go unnoticed. Take the next in-stock product whose price differs from the first.
     await home.goto();
-    await home.openInStockProduct(1);
+    const prices = await home.inStockPricesInCents();
+    const secondIndex = prices.findIndex((price, i) => i > 0 && price !== first.unitPriceCents);
+    expect(
+      secondIndex,
+      `No in-stock product on the first page has a price different from ${first.name} (${formatUsd(first.unitPriceCents)})`,
+    ).not.toBe(-1);
+
+    await home.openInStockProduct(secondIndex);
     const second = await product.readProduct();
     await product.addToCart();
-
-    // Precondition from the plan: the two products must have different prices,
-    // otherwise a mixed-up line total would go unnoticed.
-    expect(first.unitPriceCents, 'the two chosen products must have different prices').not.toBe(second.unitPriceCents);
+    // Guards against the card price and the product page price disagreeing.
+    expect(second.unitPriceCents, `${second.name} should cost something other than ${first.name}`).not.toBe(first.unitPriceCents);
 
     await header.openCart();
     await expect(cart.lines).toHaveCount(2);

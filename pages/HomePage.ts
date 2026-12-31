@@ -1,4 +1,5 @@
 import { type Locator, type Page } from '@playwright/test';
+import { toCents } from '../utils/money';
 
 /** The product list at /. */
 export class HomePage {
@@ -16,6 +17,13 @@ export class HomePage {
 
   async goto() {
     await this.page.goto('/');
+  }
+
+  /** The prices shown on the in-stock cards, in cents, in the order they appear. */
+  async inStockPricesInCents(): Promise<number[]> {
+    await this.inStockProductCards.first().waitFor();
+    const texts = await this.inStockProductCards.getByTestId('product-price').allInnerTexts();
+    return texts.map(toCents);
   }
 
   /** Opens the n-th in-stock product on the first page (0 = first). */
