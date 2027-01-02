@@ -30,9 +30,13 @@ jobs:
         DISABLE_LOGGING: "true"
       run: docker compose -f docker-compose.yml up -d
 
-    - name: Install API dependencies
+    - name: Wait for the API dependencies
       working-directory: toolshop
-      run: docker compose -f docker-compose.yml exec -T -u root laravel-api composer install --no-dev --optimize-autoloader --ignore-platform-req=ext-ffi
+      # The store's own "composer" container installs them and then stops. Exit code 0 means it worked.
+      run: |
+        code=$(timeout 300 docker wait "$(docker compose -f docker-compose.yml ps -aq composer)")
+        docker compose -f docker-compose.yml logs --tail 20 composer
+        test "$code" = "0"
 
     - name: Wait for the database
       working-directory: toolshop
@@ -41,6 +45,10 @@ jobs:
     - name: Create and fill the database
       working-directory: toolshop
       run: docker compose -f docker-compose.yml exec -T laravel-api php artisan migrate:fresh --seed --force
+
+    - name: Let the API write its cache files
+      working-directory: toolshop
+      run: docker compose -f docker-compose.yml exec -T -u root laravel-api chown -R www-data:www-data storage bootstrap/cache
 
     - uses: actions/setup-node@v4
       with:
@@ -52,7 +60,11 @@ jobs:
 
     - name: Wait for the store to respond
       run: |
-        timeout 60 bash -c 'until curl -sf -o /dev/null "$API_URL/products"; do sleep 2; done'
+        if ! timeout 60 bash -c 'until curl -sf -o /dev/null "$API_URL/products"; do sleep 2; done'; then
+          echo "The API did not respond correctly. Last answer:"
+          curl -s -i "$API_URL/products" | head -c 3000
+          exit 1
+        fi
         timeout 600 bash -c 'until curl -sf -o /dev/null "$BASE_URL"; do sleep 5; done'
 
     - name: Run Playwright tests
