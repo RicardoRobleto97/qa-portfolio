@@ -6,19 +6,63 @@ on:
     branches: [ main, master ]
 jobs:
   test:
-    timeout-minutes: 60
+    timeout-minutes: 30
     runs-on: ubuntu-latest
+    env:
+      # The public site shows a bot check to CI servers, so the tests run against a local copy of the store.
+      BASE_URL: http://localhost:4200
+      API_URL: http://localhost:8091
     steps:
     - uses: actions/checkout@v4
+
+    - name: Download the store (Toolshop)
+      uses: actions/checkout@v4
+      with:
+        repository: testsmith-io/practice-software-testing
+        # Fixed version, so a change in the store cannot break these tests by surprise.
+        ref: ad841089801f45233bc37338763f497362388e9c
+        path: toolshop
+
+    - name: Start the store
+      working-directory: toolshop
+      env:
+        SPRINT: sprint5
+        DISABLE_LOGGING: "true"
+      run: docker compose -f docker-compose.yml up -d
+
+    - name: Install API dependencies
+      working-directory: toolshop
+      run: docker compose -f docker-compose.yml exec -T -u root laravel-api composer install --no-dev --optimize-autoloader --ignore-platform-req=ext-ffi
+
+    - name: Wait for the database
+      working-directory: toolshop
+      run: timeout 120 bash -c 'until docker compose -f docker-compose.yml exec -T mariadb mysqladmin ping -h localhost -u root -proot --silent; do sleep 2; done'
+
+    - name: Create and fill the database
+      working-directory: toolshop
+      run: docker compose -f docker-compose.yml exec -T laravel-api php artisan migrate:fresh --seed --force
+
     - uses: actions/setup-node@v4
       with:
         node-version: lts/*
     - name: Install dependencies
       run: npm ci
     - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
+      run: npx playwright install --with-deps chromium
+
+    - name: Wait for the store to respond
+      run: |
+        timeout 60 bash -c 'until curl -sf -o /dev/null "$API_URL/products"; do sleep 2; done'
+        timeout 600 bash -c 'until curl -sf -o /dev/null "$BASE_URL"; do sleep 5; done'
+
     - name: Run Playwright tests
       run: npx playwright test
+
+    - name: Show store logs
+      if: ${{ failure() }}
+      working-directory: toolshop
+      run: docker compose -f docker-compose.yml logs --tail 100
+
     - uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}
       with:

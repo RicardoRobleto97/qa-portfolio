@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { test as base, expect, type APIRequestContext } from '@playwright/test';
 
-/** The REST API lives on a different host from the web UI (see playwright.config.ts baseURL). */
-export const API_URL = 'https://api.practicesoftwaretesting.com';
+/**
+ * The REST API lives on a different host from the web UI (see playwright.config.ts baseURL).
+ * Set API_URL together with BASE_URL, so both point to the same copy of the store.
+ */
+export const API_URL = process.env.API_URL ?? 'https://api.practicesoftwaretesting.com';
 
 export type Customer = {
   id: string;

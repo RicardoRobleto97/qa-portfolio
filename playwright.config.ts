@@ -17,8 +17,8 @@ export default defineConfig({
   reporter: 'html',
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
-    /* Web UI under test. page.goto('/auth/login') resolves against this. */
-    baseURL: 'https://practicesoftwaretesting.com',
+    /* Web UI under test. Defaults to the public site; CI sets BASE_URL to its own Docker copy. */
+    baseURL: process.env.BASE_URL ?? 'https://practicesoftwaretesting.com',
 
     /* The site marks elements with data-test="...", so getByTestId() reads that attribute. */
     testIdAttribute: 'data-test',
